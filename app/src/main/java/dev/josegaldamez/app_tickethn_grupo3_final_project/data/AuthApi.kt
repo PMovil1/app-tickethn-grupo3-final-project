@@ -1,10 +1,16 @@
 package dev.josegaldamez.app_tickethn_grupo3_final_project.data
 
+import android.graphics.Bitmap
 import com.google.gson.Gson
 import com.google.gson.JsonParseException
 import com.google.gson.annotations.SerializedName
 import java.io.IOException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import okhttp3.MediaType
 import okhttp3.OkHttpClient
+import okhttp3.RequestBody
+import okhttp3.ResponseBody
 import retrofit2.Response
 import retrofit2.Retrofit
 import retrofit2.converter.gson.GsonConverterFactory
@@ -12,6 +18,8 @@ import retrofit2.http.Body
 import retrofit2.http.GET
 import retrofit2.http.Header
 import retrofit2.http.POST
+import retrofit2.http.PUT
+import retrofit2.http.Streaming
 
 internal data class AuthSession(
     val email: String,
@@ -56,6 +64,25 @@ internal object AuthApi {
 
     suspend fun refresh(refreshToken: String): AuthSession =
         readSession { service.refresh(RefreshRequest(refreshToken)) }
+
+    suspend fun readAvatar(accessToken: String): Bitmap? {
+        val response = service.readAvatar("Bearer $accessToken")
+        response.requireSuccess()
+        if (response.code() == 204) return null
+        val body = response.body() ?: throw IOException("Profile photo is missing")
+        return body.use {
+            withContext(Dispatchers.IO) {
+                val source = it.source()
+                if (source.request(MAX_AVATAR_BYTES.toLong() + 1)) throw IOException("Profile photo is too large")
+                decodeProfilePhoto(source.readByteArray())
+            }
+        }
+    }
+
+    suspend fun replaceAvatar(accessToken: String, jpeg: ByteArray) {
+        val body = RequestBody.create(MediaType.parse("image/jpeg"), jpeg)
+        service.replaceAvatar("Bearer $accessToken", body).requireSuccess()
+    }
 
     suspend fun readRoles(accessToken: String): Set<String> {
         val response = try {
@@ -103,6 +130,13 @@ internal fun Response<*>.requireSuccess() {
 private interface AuthService {
     @GET("auth/me")
     suspend fun me(@Header("Authorization") authorization: String): Response<SessionUser>
+
+    @Streaming
+    @GET("auth/me/avatar")
+    suspend fun readAvatar(@Header("Authorization") authorization: String): Response<ResponseBody>
+
+    @PUT("auth/me/avatar")
+    suspend fun replaceAvatar(@Header("Authorization") authorization: String, @Body body: RequestBody): Response<Unit>
 
     @POST("auth/register")
     suspend fun register(@Body body: RegisterRequest): Response<Unit>

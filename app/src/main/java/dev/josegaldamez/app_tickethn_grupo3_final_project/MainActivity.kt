@@ -40,6 +40,7 @@ class MainActivity : ComponentActivity() {
                         onCompleteOnboarding = preferences::markCompleted,
                         onSignIn = ::signIn,
                         onRefreshSession = ::refreshSession,
+                        onClearSession = preferences::signOut,
                         onSaveRoles = preferences::saveRoles,
                         onSignOut = ::signOut,
                         onReadProfile = preferences::readProfile,

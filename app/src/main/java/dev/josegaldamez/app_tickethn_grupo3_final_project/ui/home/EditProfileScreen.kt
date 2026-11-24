@@ -1,5 +1,10 @@
 package dev.josegaldamez.app_tickethn_grupo3_final_project.ui.home
 
+import android.graphics.Bitmap
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -55,6 +60,10 @@ internal fun EditProfileScreen(
     details: ProfileDetails?,
     accountName: String?,
     email: String,
+    avatar: Bitmap?,
+    uploadingAvatar: Boolean,
+    avatarUploadFailed: Boolean,
+    onPickAvatar: (Uri) -> Unit,
     readFailed: Boolean,
     saveFailed: Boolean,
     saving: Boolean,
@@ -64,6 +73,10 @@ internal fun EditProfileScreen(
     onRequestOrganizer: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val focus = LocalFocusManager.current
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        uri?.let(onPickAvatar)
+    }
     Column(
         modifier = modifier.verticalScroll(rememberScrollState()).padding(horizontal = 14.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
@@ -82,6 +95,33 @@ internal fun EditProfileScreen(
             )
         }
         ScreenHeaderDivider()
+
+        ProfilePanel {
+            Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    ProfileAvatar(details?.displayName ?: accountName, email, avatar, Modifier.size(64.dp))
+                    FilledTonalButton(
+                        onClick = {
+                            focus.clearFocus()
+                            picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                        },
+                        modifier = Modifier.heightIn(min = 48.dp),
+                        enabled = !saving && !uploadingAvatar
+                    ) {
+                        val label = when {
+                            uploadingAvatar -> R.string.profile_photo_uploading
+                            avatar != null -> R.string.profile_photo_change
+                            else -> R.string.profile_photo_add
+                        }
+                        Text(stringResource(label))
+                    }
+                }
+                if (avatarUploadFailed) ProfileFeedback(R.string.profile_photo_upload_error)
+            }
+        }
 
         when {
             details != null -> EditProfileForm(details, accountName, email, saveFailed, saving, onSave, onRequestOrganizer)

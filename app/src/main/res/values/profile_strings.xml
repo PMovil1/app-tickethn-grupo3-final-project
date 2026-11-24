@@ -5,6 +5,10 @@
     <string name="profile_events">Eventos</string>
     <string name="profile_rated">Calificados</string>
     <string name="profile_edit">Editar perfil</string>
+    <string name="profile_photo_add">Agregar foto</string>
+    <string name="profile_photo_change">Cambiar foto</string>
+    <string name="profile_photo_uploading">Subiendo foto…</string>
+    <string name="profile_photo_upload_error">No pudimos actualizar tu foto. Intenta de nuevo o elige otra imagen.</string>
     <string name="profile_back">Volver al perfil</string>
     <string name="validator_section">Validación de tickets</string>
     <string name="validator_scan_ticket">Escanear código QR</string>

@@ -52,6 +52,7 @@ internal fun AccessFlow(
     onCompleteOnboarding: suspend () -> Unit,
     onSignIn: suspend (String, String) -> AuthSession,
     onRefreshSession: suspend (AuthSession) -> AuthSession,
+    onClearSession: suspend () -> Unit,
     onSaveRoles: suspend (AuthSession, Set<String>) -> Unit,
     onSignOut: suspend (AuthSession, (AuthSession) -> Unit) -> Unit,
     onReadProfile: suspend (String) -> ProfileDetails,
@@ -162,7 +163,17 @@ internal fun AccessFlow(
                 } catch (error: AuthApiException) {
                     if (error.status != 401) throw error
                     val refreshed = withContext(NonCancellable) {
-                        onRefreshSession(current).also { session = it }
+                        try {
+                            onRefreshSession(current).also { session = it }
+                        } catch (refreshError: AuthApiException) {
+                            if (refreshError.status == 401) {
+                                onClearSession()
+                                session = null
+                                requestError = null
+                                route = AccessRoute.Login
+                            }
+                            throw refreshError
+                        }
                     }
                     action(refreshed.accessToken)
                 }
@@ -208,6 +219,8 @@ internal fun AccessFlow(
                 onReadTicket = { id -> authorized { PublicEventsApi.ticket(it, id) } },
                 onLookupTicket = { qrPayload -> authorized { PublicEventsApi.lookupTicket(it, qrPayload) } },
                 onCheckIn = { qrPayload -> authorized { PublicEventsApi.checkIn(it, qrPayload) } },
+                onReadAvatar = { authorized { AuthApi.readAvatar(it) } },
+                onReplaceAvatar = { jpeg -> authorized { AuthApi.replaceAvatar(it, jpeg) } },
                 signingOut = saving,
                 signOutFailed = requestError != null,
                 onReadProfile = { onReadProfile(signedInEmail) },

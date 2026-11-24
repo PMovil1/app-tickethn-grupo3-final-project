@@ -1,5 +1,7 @@
 package dev.josegaldamez.app_tickethn_grupo3_final_project.ui.home
 
+import android.graphics.Bitmap
+import android.net.Uri
 import android.os.SystemClock
 import android.util.LruCache
 import androidx.activity.compose.BackHandler
@@ -61,12 +63,16 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
@@ -85,6 +91,7 @@ import dev.josegaldamez.app_tickethn_grupo3_final_project.data.ProfileDetails
 import dev.josegaldamez.app_tickethn_grupo3_final_project.data.PublicEvent
 import dev.josegaldamez.app_tickethn_grupo3_final_project.data.PublicEventsApi
 import dev.josegaldamez.app_tickethn_grupo3_final_project.data.TicketOrder
+import dev.josegaldamez.app_tickethn_grupo3_final_project.data.prepareProfilePhoto
 import dev.josegaldamez.app_tickethn_grupo3_final_project.ui.dismissKeyboardTarget
 import dev.josegaldamez.app_tickethn_grupo3_final_project.ui.access.TicketHNWordmark
 import dev.josegaldamez.app_tickethn_grupo3_final_project.ui.access.ScreenHeaderDivider
@@ -111,6 +118,8 @@ internal fun HomeScreen(
     signOutFailed: Boolean,
     onReadProfile: suspend () -> ProfileDetails,
     onSaveProfile: suspend (ProfileDetails) -> Unit,
+    onReadAvatar: suspend () -> Bitmap?,
+    onReplaceAvatar: suspend (ByteArray) -> Unit,
     onRefreshRoles: suspend () -> Unit,
     organizerEvents: OrganizerEvents,
     onBuyTickets: suspend (String, List<OrderItem>) -> TicketOrder,
@@ -162,10 +171,14 @@ internal fun HomeScreen(
     val focus = LocalFocusManager.current
     val colors = MaterialTheme.colorScheme
     val scope = rememberCoroutineScope()
+    val resolver = LocalContext.current.contentResolver
     var profileStatus by remember(email) { mutableStateOf<Result<ProfileDetails>?>(null) }
     var profileReload by remember(email) { mutableStateOf(0) }
     var savingProfile by remember(email) { mutableStateOf(false) }
     var profileSaveFailed by remember(email) { mutableStateOf(false) }
+    var avatar by remember(email) { mutableStateOf<Bitmap?>(null) }
+    var uploadingAvatar by remember(email) { mutableStateOf(false) }
+    var avatarUploadFailed by remember(email) { mutableStateOf(false) }
     var editingProfile by rememberSaveable(email) { mutableStateOf(false) }
     var profileDestination by rememberSaveable(email) { mutableStateOf<ProfileDestination?>(null) }
     var draftCreated by rememberSaveable(email) { mutableStateOf(false) }
@@ -212,6 +225,38 @@ internal fun HomeScreen(
             Result.success(onReadProfile())
         } catch (error: IOException) {
             Result.failure(error)
+        }
+    }
+
+    LaunchedEffect(email) {
+        val savedPhoto = try {
+            onReadAvatar()
+        } catch (_: IOException) {
+            null
+        } catch (_: AuthApiException) {
+            null
+        }
+        if (avatar == null) avatar = savedPhoto
+    }
+
+    fun updateAvatar(uri: Uri) {
+        if (uploadingAvatar || signingOut) return
+        uploadingAvatar = true
+        avatarUploadFailed = false
+        scope.launch {
+            try {
+                val photo = prepareProfilePhoto(resolver, uri)
+                onReplaceAvatar(photo.jpeg)
+                avatar = photo.bitmap
+            } catch (_: IOException) {
+                avatarUploadFailed = true
+            } catch (_: AuthApiException) {
+                avatarUploadFailed = true
+            } catch (_: SecurityException) {
+                avatarUploadFailed = true
+            } finally {
+                uploadingAvatar = false
+            }
         }
     }
 
@@ -321,6 +366,10 @@ internal fun HomeScreen(
                         details = profileStatus?.getOrNull(),
                         accountName = accountName,
                         email = email,
+                        avatar = avatar,
+                        uploadingAvatar = uploadingAvatar,
+                        avatarUploadFailed = avatarUploadFailed,
+                        onPickAvatar = ::updateAvatar,
                         readFailed = profileStatus?.isFailure == true,
                         saveFailed = profileSaveFailed,
                         saving = savingProfile,
@@ -413,6 +462,7 @@ internal fun HomeScreen(
                     ProfileScreen(
                         email = email,
                         accountName = accountName,
+                        avatar = avatar,
                         details = profileStatus?.getOrNull(),
                         readFailed = profileStatus?.isFailure == true,
                         saving = savingProfile || signingOut,
@@ -467,7 +517,9 @@ internal fun HomeScreen(
                             item(key = "header") {
                                 if (currentTab == HomeTab.Home) {
                                     HomeHeader(
-                                        profileStatus?.getOrNull()?.displayName ?: accountName,
+                                        name = profileStatus?.getOrNull()?.displayName ?: accountName,
+                                        email = email,
+                                        avatar = avatar,
                                         onProfile = { selectTab(HomeTab.Profile) }
                                     )
                                 } else {
@@ -639,8 +691,9 @@ private fun TicketTransition(
 }
 
 @Composable
-private fun HomeHeader(name: String?, onProfile: () -> Unit) {
+private fun HomeHeader(name: String?, email: String, avatar: Bitmap?, onProfile: () -> Unit) {
     val colors = MaterialTheme.colorScheme
+    val profileLabel = stringResource(R.string.home_profile)
     Column {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -648,8 +701,11 @@ private fun HomeHeader(name: String?, onProfile: () -> Unit) {
             verticalAlignment = Alignment.CenterVertically
         ) {
             TicketHNWordmark()
-            IconButton(onClick = onProfile, modifier = Modifier.size(48.dp)) {
-                ProfilePortrait(Modifier.size(46.dp), stringResource(R.string.home_profile))
+            IconButton(
+                onClick = onProfile,
+                modifier = Modifier.size(48.dp).semantics { contentDescription = profileLabel }
+            ) {
+                ProfileAvatar(name, email, avatar, Modifier.size(46.dp))
             }
         }
         ScreenHeaderDivider(Modifier.padding(top = 8.dp, bottom = 16.dp))
@@ -680,13 +736,20 @@ private fun HomeHeader(name: String?, onProfile: () -> Unit) {
 }
 
 @Composable
-internal fun ProfilePortrait(modifier: Modifier, description: String? = null) {
-    Image(
-        painterResource(R.drawable.home_avatar),
-        contentDescription = description,
-        contentScale = ContentScale.Crop,
-        modifier = modifier.clip(CircleShape)
-    )
+internal fun ProfileAvatar(name: String?, email: String, photo: Bitmap?, modifier: Modifier) {
+    val colors = MaterialTheme.colorScheme
+    Box(
+        modifier = modifier.clip(CircleShape).background(colors.primaryContainer).clearAndSetSemantics {},
+        contentAlignment = Alignment.Center
+    ) {
+        if (photo != null) {
+            Image(photo.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+        } else {
+            val label = name?.trim().orEmpty().ifEmpty { email.trim() }.ifEmpty { "?" }
+            val initial = String(Character.toChars(Character.toUpperCase(label.codePointAt(0))))
+            Text(initial, color = colors.onPrimaryContainer, style = MaterialTheme.typography.titleLarge)
+        }
+    }
 }
 
 @Composable

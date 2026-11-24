@@ -1,5 +1,6 @@
 package dev.josegaldamez.app_tickethn_grupo3_final_project.ui.home
 
+import android.graphics.Bitmap
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import androidx.compose.foundation.BorderStroke
@@ -59,6 +60,7 @@ internal enum class ProfileDestination(@param:StringRes val title: Int, @param:D
 internal fun ProfileScreen(
     email: String,
     accountName: String?,
+    avatar: Bitmap?,
     details: ProfileDetails?,
     readFailed: Boolean,
     saving: Boolean,
@@ -73,7 +75,8 @@ internal fun ProfileScreen(
 ) {
     val colors = MaterialTheme.colorScheme
     val canEdit = details != null && !saving
-    val name = details?.displayName ?: accountName ?: stringResource(R.string.profile_default_name)
+    val displayName = details?.displayName ?: accountName
+    val name = displayName ?: stringResource(R.string.profile_default_name)
 
     Column(modifier, verticalArrangement = Arrangement.spacedBy(20.dp)) {
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -96,7 +99,7 @@ internal fun ProfileScreen(
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    ProfilePortrait(Modifier.size(64.dp))
+                    ProfileAvatar(displayName, email, avatar, Modifier.size(64.dp))
                     Text(name, modifier = Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
                     IconButton(onClick = onEdit, enabled = canEdit) {
                         Icon(
