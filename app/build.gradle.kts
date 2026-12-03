@@ -13,8 +13,8 @@ android {
         applicationId = "dev.josegaldamez.app_tickethn_grupo3_final_project"
         minSdk = 24
         targetSdk = 37
-        versionCode = 8
-        versionName = "1.2.2"
+        versionCode = 9
+        versionName = "1.3"
         resValue("string", "profile_version", "Versión V${versionName}")
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
